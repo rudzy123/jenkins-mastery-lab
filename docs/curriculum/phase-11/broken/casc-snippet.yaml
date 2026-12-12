@@ -1,0 +1,15 @@
+# INTENTIONALLY NOT VALID FOR THIS LAB.
+# Diagnosis sample. Do not copy into infrastructure/jenkins/casc/jenkins.yaml.
+# The keys are a configuration failure if applied: signup open and anonymous administer.
+
+jenkins:
+  securityRealm:
+    local:
+      allowsSignup: true
+  authorizationStrategy:
+    globalMatrix:
+      entries:
+        - user:
+            name: "anonymous"
+            permissions:
+              - "Overall/Administer"

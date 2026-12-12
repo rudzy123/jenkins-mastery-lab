@@ -1,0 +1,127 @@
+// Phase 10 deployment example. Not the root pipeline.
+//
+// Required plugins: workflow-aggregator, pipeline-model-definition, git.
+// The image stage also needs the Docker CLI on an agent labeled image-build,
+// DOCKER_HOST pointing at the lab DinD daemon, and ALLOW_LAB_IMAGE_BUILD=true.
+// None of those are active after `make up`.
+//
+// Do not schedule untrusted pull requests on image-build. That agent can
+// control the privileged lab daemon.
+//
+// Image tags used here:
+//   taskflow:build-${BUILD_NUMBER}   this run
+//   taskflow:staging                 the tag staging runs
+//   taskflow:previous                the tag rollback restores
+//
+// Jenkins archived artifacts, container images, and an external artifact
+// repository are three different stores. This file uses the first for the
+// metadata text file and the second for the image. It does not push to a registry.
+
+pipeline {
+    agent none
+
+    options {
+        timestamps()
+        skipDefaultCheckout(true)
+        timeout(time: 45, unit: 'MINUTES')
+    }
+
+    environment {
+        IMAGE = 'taskflow'
+    }
+
+    stages {
+        stage('Test on the ordinary agent') {
+            agent { label 'linux' }
+            stages {
+                stage('Checkout') {
+                    steps {
+                        checkout scm
+                    }
+                }
+                stage('Unit test') {
+                    steps {
+                        sh '''
+                            python3 -m venv .venv
+                            . .venv/bin/activate
+                            python -m pip install --upgrade pip
+                            python -m pip install -r app/requirements.txt -r requirements-dev.txt
+                            mkdir -p reports
+                            pytest tests/test_app.py --junitxml=reports/unit.xml
+                        '''
+                    }
+                }
+            }
+            post {
+                always {
+                    junit allowEmptyResults: true, testResults: 'reports/*.xml'
+                }
+                cleanup {
+                    cleanWs(deleteDirs: true, disableDeferredWipeout: true)
+                }
+            }
+        }
+
+        stage('Build image') {
+            agent { label 'image-build' }
+            when {
+                environment name: 'ALLOW_LAB_IMAGE_BUILD', value: 'true'
+            }
+            steps {
+                checkout scm
+                sh '''
+                    test -n "$DOCKER_HOST"
+                    docker version
+                    docker build -t "${IMAGE}:build-${BUILD_NUMBER}" app
+                    docker tag "${IMAGE}:staging" "${IMAGE}:previous" || true
+                    docker tag "${IMAGE}:build-${BUILD_NUMBER}" "${IMAGE}:staging"
+                '''
+                writeFile file: 'reports/build-metadata.txt', text: "image=${env.IMAGE}:build-${env.BUILD_NUMBER}\nbuild=${env.BUILD_NUMBER}\nurl=${env.BUILD_URL}\n"
+                archiveArtifacts artifacts: 'reports/build-metadata.txt', fingerprint: true
+            }
+        }
+
+        stage('Approve staging') {
+            when {
+                allOf {
+                    branch 'main'
+                    environment name: 'ALLOW_LAB_DEPLOY', value: 'true'
+                }
+            }
+            steps {
+                timeout(time: 15, unit: 'MINUTES') {
+                    input message: 'Deploy taskflow:staging to the lab staging container?'
+                }
+            }
+        }
+
+        stage('Smoke test') {
+            agent { label 'linux' }
+            when {
+                environment name: 'ALLOW_LAB_DEPLOY', value: 'true'
+            }
+            steps {
+                sh '''
+                    python3 - <<'PY'
+                    import urllib.request
+                    with urllib.request.urlopen("http://taskflow-staging:8000/health", timeout=5) as response:
+                        body = response.read().decode()
+                        if response.status != 200 or '"status":"ok"' not in body.replace(" ", ""):
+                            raise SystemExit(body)
+                        print(body)
+                    PY
+                '''
+            }
+        }
+
+        stage('Rollback reminder') {
+            agent { label 'image-build' }
+            when {
+                environment name: 'ALLOW_LAB_DEPLOY', value: 'true'
+            }
+            steps {
+                echo 'Rollback is: docker tag taskflow:previous taskflow:staging, then recreate the staging container from that tag. Phase 10 has the commands. This stage does not roll back by itself.'
+            }
+        }
+    }
+}

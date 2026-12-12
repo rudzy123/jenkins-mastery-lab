@@ -1,0 +1,83 @@
+# OPT-IN LAB ONLY. `make up` does not load this file.
+#
+# This starts a privileged Docker-in-Docker daemon so a dedicated Jenkins agent
+# can build images without mounting the host Docker socket into the controller
+# or into the ordinary linux agent.
+#
+# Security tradeoffs, read before use:
+# - The dind service is privileged. Treat it as root-equivalent on the workstation.
+# - DOCKER_TLS_CERTDIR is empty, so the daemon speaks unencrypted TCP on the
+#   image_build network. Any container on that network can control it.
+# - The controller is not attached to image_build and has no Docker client.
+# - No host port is published.
+# - Do not run untrusted pull-request Jenkinsfiles on the image-build agent.
+#   A pipeline that can talk to this daemon can start privileged containers.
+#
+# Rootless DinD (docker:29.10.2-dind-rootless) avoids some of this and is
+# described in docs/security/lab-boundaries.md. It is not the curriculum path
+# because nested rootless mode fails on many desktop kernels. Do not switch
+# this file to privileged casually, and do not point DOCKER_HOST at the host daemon.
+#
+# Start only with: I_UNDERSTAND_LAB_DIND=yes make up-image-build
+# Stop with: make down-image-build
+# That target removes these containers and does not delete volumes.
+
+services:
+  dind:
+    profiles: ["image-build"]
+    image: docker:29.10.2-dind
+    privileged: true
+    restart: unless-stopped
+    mem_limit: 2g
+    environment:
+      DOCKER_TLS_CERTDIR: ""
+    volumes:
+      - dind_data:/var/lib/docker
+    networks:
+      - image_build
+    healthcheck:
+      test: ["CMD", "docker", "info"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+      start_period: 20s
+
+  image-build-agent:
+    profiles: ["image-build"]
+    build:
+      context: ./agents
+      dockerfile: Dockerfile.image-build
+    image: jenkins-mastery-lab-image-agent:local
+    restart: unless-stopped
+    init: true
+    mem_limit: 1g
+    depends_on:
+      dind:
+        condition: service_healthy
+      jenkins:
+        condition: service_healthy
+    environment:
+      DOCKER_HOST: tcp://dind:2375
+      DOCKER_TLS_CERTDIR: ""
+      JENKINS_URL: http://jenkins:8080
+      JENKINS_AGENT_NAME: image-build-agent
+      JENKINS_AGENT_WORKDIR: /home/jenkins/agent
+      JENKINS_WEB_SOCKET: "true"
+      GIT_CONFIG_COUNT: "1"
+      GIT_CONFIG_KEY_0: safe.directory
+      GIT_CONFIG_VALUE_0: /lab
+    command: ["-secret", "@/run/secrets/jenkins-agent"]
+    volumes:
+      - ./secrets/image-build-agent-secret:/run/secrets/jenkins-agent:ro
+      - ..:/lab:ro
+    networks:
+      - lab
+      - image_build
+
+networks:
+  image_build:
+    name: jenkins-mastery-lab-image-build
+
+volumes:
+  dind_data:
+    name: jenkins-mastery-lab_dind_data

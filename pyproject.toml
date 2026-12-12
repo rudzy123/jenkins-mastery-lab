@@ -1,0 +1,27 @@
+[project]
+name = "taskflow"
+version = "0.1.0"
+description = "TaskFlow, the dummy application for the Jenkins mastery lab"
+requires-python = ">=3.11"
+readme = "README.md"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+addopts = "-q"
+# FastAPI 0.168 re-exports Starlette's TestClient, which warns that httpx
+# should be replaced by httpx2. The suite still uses FastAPI's TestClient.
+filterwarnings = [
+    "ignore:Using `httpx` with `starlette.testclient` is deprecated:starlette.exceptions.StarletteDeprecationWarning",
+]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+src = ["app", "tests", "verification"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["app"]

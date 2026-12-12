@@ -1,0 +1,69 @@
+// Scripted Pipeline example. Not selected by multibranch.
+//
+// Required plugins: workflow-aggregator, git, junit, ws-cleanup.
+//
+// This is Groovy on the CPS runtime, not a different spelling of Declarative.
+// `node` allocates the executor. `stage` only names the work. The try/catch
+// is ordinary Groovy control flow around steps. `finally` runs on success
+// and on failure, which is the scripted counterpart of Declarative `post`.
+//
+// `node { }` with no label means any available agent, including the built-in
+// node. Phase 02 replaces it with node('linux').
+
+node {
+    def report = 'reports/scripted-unit.xml'
+
+    try {
+        stage('Checkout') {
+            checkout scm
+        }
+
+        stage('Install dependencies') {
+            sh '''
+                python3 -m venv .venv
+                . .venv/bin/activate
+                python -m pip install --upgrade pip
+                python -m pip install -r app/requirements.txt -r requirements-dev.txt
+            '''
+        }
+
+        stage('Lint') {
+            sh '. .venv/bin/activate && ruff check app tests'
+        }
+
+        stage('Unit test') {
+            // timeout and retry are steps. They work in scripted and declarative pipelines
+            // because both run on workflow-cps. They are not declarative-only syntax.
+            timeout(time: 15, unit: 'MINUTES') {
+                retry(2) {
+                    sh """
+                        . .venv/bin/activate
+                        mkdir -p reports
+                        pytest tests/test_app.py --junitxml=${report}
+                    """
+                }
+            }
+        }
+
+        stage('Build verification') {
+            sh '''
+                . .venv/bin/activate
+                python -c "from app.main import app; assert app.title == 'TaskFlow'"
+            '''
+        }
+
+        currentBuild.description = 'Scripted TaskFlow pipeline'
+    } catch (err) {
+        // Set the result, then rethrow so Jenkins still marks the build failed
+        // and still runs finally. Swallowing err would turn a failure into a success.
+        currentBuild.result = 'FAILURE'
+        echo "Scripted pipeline failed: ${err}"
+        throw err
+    } finally {
+        stage('Report and clean') {
+            junit allowEmptyResults: true, testResults: 'reports/*.xml'
+            archiveArtifacts artifacts: 'reports/**', allowEmptyArchive: true, fingerprint: true
+            cleanWs(deleteDirs: true, disableDeferredWipeout: true)
+        }
+    }
+}

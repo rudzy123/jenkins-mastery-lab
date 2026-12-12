@@ -1,0 +1,39 @@
+// Secure credential example. Not selected by multibranch.
+//
+// Required plugins: workflow-aggregator, credentials-binding, plain-credentials.
+//
+// Create a Secret text credential with id `taskflow-lab-token` in a folder
+// that this job can read, or as a global credential while you are still the
+// only user. Do not commit the token. The value can be any lab string.
+//
+// The shell reads $TASKFLOW_TOKEN. The Groovy string does not interpolate it.
+// Jenkins masks the exact secret value in the log. Masking is not a guarantee:
+// docs/security/credentials.md explains how it fails.
+//
+// This pipeline does not deploy. If the credential id is missing, the failure
+// is a credential failure. The message names the id and does not mean the tests failed.
+
+pipeline {
+    agent any
+
+    options {
+        timestamps()
+        timeout(time: 15, unit: 'MINUTES')
+    }
+
+    stages {
+        stage('Show that a credential is bound') {
+            steps {
+                withCredentials([string(credentialsId: 'taskflow-lab-token', variable: 'TASKFLOW_TOKEN')]) {
+                    sh '''
+                        if [ -z "$TASKFLOW_TOKEN" ]; then
+                            echo "credential binding produced an empty value"
+                            exit 1
+                        fi
+                        echo "taskflow-lab-token is bound and was not printed"
+                    '''
+                }
+            }
+        }
+    }
+}

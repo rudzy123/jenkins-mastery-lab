@@ -1,0 +1,118 @@
+// Declarative example. Not used unless you set a job's Script Path to this file.
+//
+// Required plugins: workflow-aggregator, pipeline-model-definition, git,
+// timestamper, junit, ws-cleanup.
+//
+// On the first run of a newly parameterized job, Jenkins has not saved the
+// parameters yet. `params.RUN_INTEGRATION != false` treats that first run as
+// "run integration". After the first run, the checkbox is real.
+
+pipeline {
+    agent any
+
+    options {
+        timestamps()
+        skipDefaultCheckout(true)
+        timeout(time: 30, unit: 'MINUTES')
+        buildDiscarder(logRotator(numToKeepStr: '15', artifactNumToKeepStr: '10'))
+        disableConcurrentBuilds()
+    }
+
+    parameters {
+        booleanParam(
+            name: 'RUN_INTEGRATION',
+            defaultValue: true,
+            description: 'Run tests/test_integration.py after the unit tests.'
+        )
+        choice(
+            name: 'LOG_LEVEL',
+            choices: ['info', 'debug'],
+            description: 'Recorded in the build description. It does not change TaskFlow.'
+        )
+    }
+
+    environment {
+        PYTHONUNBUFFERED = '1'
+        APP_ENV = 'lab'
+    }
+
+    stages {
+        stage('Checkout') {
+            steps {
+                checkout scm
+            }
+        }
+
+        stage('Install dependencies') {
+            steps {
+                sh '''
+                    python3 -m venv .venv
+                    . .venv/bin/activate
+                    python -m pip install --upgrade pip
+                    python -m pip install -r app/requirements.txt -r requirements-dev.txt
+                '''
+            }
+        }
+
+        stage('Lint') {
+            options {
+                timeout(time: 10, unit: 'MINUTES')
+            }
+            steps {
+                sh '. .venv/bin/activate && ruff check app tests'
+            }
+        }
+
+        stage('Unit test') {
+            options {
+                timeout(time: 15, unit: 'MINUTES')
+            }
+            steps {
+                retry(2) {
+                    sh '''
+                        . .venv/bin/activate
+                        mkdir -p reports
+                        pytest tests/test_app.py --junitxml=reports/unit.xml
+                    '''
+                }
+            }
+        }
+
+        stage('Integration test') {
+            when {
+                expression { return params.RUN_INTEGRATION != false }
+            }
+            steps {
+                sh '''
+                    . .venv/bin/activate
+                    mkdir -p reports
+                    pytest tests/test_integration.py --junitxml=reports/integration.xml
+                '''
+            }
+        }
+
+        stage('Build verification') {
+            steps {
+                sh '''
+                    . .venv/bin/activate
+                    python -c "from app.main import app; assert app.title == 'TaskFlow'"
+                '''
+            }
+        }
+    }
+
+    post {
+        success {
+            script {
+                currentBuild.description = "TaskFlow ${env.APP_ENV} log=${params.LOG_LEVEL}"
+            }
+        }
+        always {
+            junit allowEmptyResults: true, testResults: 'reports/*.xml'
+            archiveArtifacts artifacts: 'reports/**', allowEmptyArchive: true, fingerprint: true
+        }
+        cleanup {
+            cleanWs(deleteDirs: true, disableDeferredWipeout: true)
+        }
+    }
+}

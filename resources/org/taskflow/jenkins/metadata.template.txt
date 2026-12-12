@@ -1,0 +1,5 @@
+TaskFlow build record
+job=@JOB_NAME@
+build=@BUILD_NUMBER@
+url=@BUILD_URL@
+git=@GIT_COMMIT@

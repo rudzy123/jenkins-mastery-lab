@@ -1,0 +1,32 @@
+# Plugin ids only. jenkins-plugin-cli resolves versions at image build time.
+# Freeze the resolved set after the first successful build.
+# See docs/operations/plugin-versions.md.
+#
+# Baseline pipeline, Git, and Configuration as Code.
+configuration-as-code
+workflow-aggregator
+pipeline-model-definition
+workflow-cps-global-lib
+git
+timestamper
+ws-cleanup
+pipeline-stage-view
+junit
+pipeline-utility-steps
+# Credentials and access control. Role strategy is installed for Phase 07.
+# The baseline authorization strategy is matrix auth, not role strategy.
+credentials
+credentials-binding
+plain-credentials
+ssh-credentials
+matrix-auth
+role-strategy
+# GitHub multibranch. Commit-status reporting comes from github-branch-source.
+# The separate GitHub Checks plugin is not installed.
+github
+github-branch-source
+# Present so Phase 10 can discuss the Docker Pipeline plugin.
+# The lab's image builds use the Docker CLI on an isolated agent, not this plugin's socket.
+docker-workflow
+# Lets an administrator choose Safe HTML later. The lab baseline does not enable raw HTML.
+antisamy-markup-formatter

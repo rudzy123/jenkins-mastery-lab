@@ -1,0 +1,90 @@
+// Multibranch patterns. The scanned job uses the root Jenkinsfile unless you
+// change Script Path to this file.
+//
+// Required plugins: workflow-aggregator, pipeline-model-definition, git, junit,
+// and, for a GitHub source, github-branch-source.
+//
+// `when { branch 'main' }` and `when { changeRequest() }` only exist on a
+// Multibranch Pipeline. On a single Pipeline job they do not match, so the
+// stage is skipped. That skip is expected. It is not an application failure.
+//
+// This file still does not deploy. The deploy stage is a gate you can study.
+// Building pull requests from forks with this repository's Jenkinsfile is a
+// trust decision. Phase 06 and Phase 07 require "Trust nobody" until you can
+// explain it.
+
+pipeline {
+    agent any
+
+    options {
+        timestamps()
+        skipDefaultCheckout(true)
+        timeout(time: 30, unit: 'MINUTES')
+        buildDiscarder(logRotator(numToKeepStr: '20'))
+    }
+
+    stages {
+        stage('Checkout') {
+            steps {
+                checkout scm
+            }
+        }
+
+        stage('Install dependencies') {
+            steps {
+                sh '''
+                    python3 -m venv .venv
+                    . .venv/bin/activate
+                    python -m pip install --upgrade pip
+                    python -m pip install -r app/requirements.txt -r requirements-dev.txt
+                '''
+            }
+        }
+
+        stage('Lint') {
+            steps {
+                sh '. .venv/bin/activate && ruff check app tests'
+            }
+        }
+
+        stage('Unit test') {
+            steps {
+                sh '''
+                    . .venv/bin/activate
+                    mkdir -p reports
+                    pytest tests/test_app.py --junitxml=reports/unit.xml
+                '''
+            }
+        }
+
+        stage('Pull request note') {
+            when {
+                changeRequest()
+            }
+            steps {
+                echo 'This build is a pull request. Do not deploy from this stage.'
+            }
+        }
+
+        stage('Protected deploy gate') {
+            when {
+                allOf {
+                    branch 'main'
+                    environment name: 'ALLOW_LAB_DEPLOY', value: 'true'
+                }
+            }
+            steps {
+                echo 'Deploy gate open. Phase 10 replaces this echo with the staging flow.'
+            }
+        }
+    }
+
+    post {
+        always {
+            junit allowEmptyResults: true, testResults: 'reports/*.xml'
+        }
+        cleanup {
+            cleanWs(deleteDirs: true, disableDeferredWipeout: true)
+        }
+    }
+}

@@ -1,0 +1,109 @@
+# Local Jenkins lab. `make up` starts only the controller.
+#
+# The controller is published on 127.0.0.1:8080. It is not bound to 0.0.0.0.
+# The host Docker socket is not mounted. The controller image has no Docker client.
+#
+# Profiles:
+#   agent    Phase 02 inbound agent. Requires infrastructure/secrets/jenkins-agent-secret.
+#   staging  Phase 10 TaskFlow container. Published on 127.0.0.1:8000.
+#
+# The image-build profile is a separate file and is not merged by `make up`.
+
+name: jenkins-mastery-lab
+
+services:
+  jenkins:
+    build:
+      context: ./jenkins
+      dockerfile: Dockerfile
+    image: jenkins-mastery-lab-controller:local
+    restart: unless-stopped
+    init: true
+    mem_limit: 2g
+    cpus: 1.5
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      JENKINS_ADMIN_PASSWORD: ${JENKINS_ADMIN_PASSWORD:-}
+      CASC_JENKINS_CONFIG: /var/jenkins_casc/jenkins.yaml
+      JAVA_OPTS: "-Djenkins.install.runSetupWizard=false -Xms512m -Xmx1536m"
+      GIT_CONFIG_COUNT: "1"
+      GIT_CONFIG_KEY_0: safe.directory
+      GIT_CONFIG_VALUE_0: /lab
+    volumes:
+      - jenkins_home:/var/jenkins_home
+      - ./jenkins/casc:/var/jenkins_casc:ro
+      - ..:/lab:ro
+    networks:
+      - lab
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/login"]
+      interval: 20s
+      timeout: 10s
+      retries: 12
+      start_period: 120s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  jenkins-agent:
+    profiles: ["agent"]
+    build:
+      context: ./agents
+      dockerfile: Dockerfile
+    image: jenkins-mastery-lab-agent:local
+    restart: unless-stopped
+    init: true
+    mem_limit: 1g
+    cpus: 1.0
+    depends_on:
+      jenkins:
+        condition: service_healthy
+    environment:
+      JENKINS_URL: http://jenkins:8080
+      JENKINS_AGENT_NAME: linux-agent
+      JENKINS_AGENT_WORKDIR: /home/jenkins/agent
+      JENKINS_WEB_SOCKET: "true"
+      GIT_CONFIG_COUNT: "1"
+      GIT_CONFIG_KEY_0: safe.directory
+      GIT_CONFIG_VALUE_0: /lab
+    command: ["-secret", "@/run/secrets/jenkins-agent"]
+    volumes:
+      - ./secrets/jenkins-agent-secret:/run/secrets/jenkins-agent:ro
+      - ..:/lab:ro
+    networks:
+      - lab
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  taskflow-staging:
+    profiles: ["staging"]
+    build:
+      context: ../app
+      dockerfile: Dockerfile
+    image: taskflow:staging
+    restart: unless-stopped
+    init: true
+    mem_limit: 256m
+    ports:
+      - "127.0.0.1:8000:8000"
+    networks:
+      - lab
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "2"
+
+networks:
+  lab:
+    name: jenkins-mastery-lab
+
+volumes:
+  jenkins_home:
+    name: jenkins-mastery-lab_jenkins_home

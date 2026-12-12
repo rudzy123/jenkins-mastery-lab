@@ -1,0 +1,92 @@
+// Parallel example. Not selected by multibranch.
+//
+// Required plugins: workflow-aggregator, pipeline-model-definition, git,
+// junit, ws-cleanup.
+//
+// Each branch has its own agent and workspace. Parallel branches that omit
+// `agent` share one workspace and can corrupt a virtualenv or a JUnit file.
+// The outer `post` does not clean those per-branch workspaces. Each branch
+// cleans itself.
+
+pipeline {
+    agent none
+
+    options {
+        timestamps()
+        skipDefaultCheckout(true)
+        timeout(time: 30, unit: 'MINUTES')
+        disableConcurrentBuilds()
+    }
+
+    stages {
+        stage('Quality') {
+            failFast true
+            parallel {
+                stage('Lint') {
+                    agent any
+                    steps {
+                        checkout scm
+                        sh '''
+                            python3 -m venv .venv
+                            . .venv/bin/activate
+                            python -m pip install --upgrade pip
+                            python -m pip install -r requirements-dev.txt
+                            ruff check app tests
+                        '''
+                    }
+                    post {
+                        cleanup {
+                            cleanWs(deleteDirs: true, disableDeferredWipeout: true)
+                        }
+                    }
+                }
+
+                stage('Unit test') {
+                    agent any
+                    steps {
+                        checkout scm
+                        sh '''
+                            python3 -m venv .venv
+                            . .venv/bin/activate
+                            python -m pip install --upgrade pip
+                            python -m pip install -r app/requirements.txt -r requirements-dev.txt
+                            mkdir -p reports
+                            pytest tests/test_app.py --junitxml=reports/unit.xml
+                        '''
+                    }
+                    post {
+                        always {
+                            junit allowEmptyResults: false, testResults: 'reports/unit.xml'
+                        }
+                        cleanup {
+                            cleanWs(deleteDirs: true, disableDeferredWipeout: true)
+                        }
+                    }
+                }
+
+                stage('Integration test') {
+                    agent any
+                    steps {
+                        checkout scm
+                        sh '''
+                            python3 -m venv .venv
+                            . .venv/bin/activate
+                            python -m pip install --upgrade pip
+                            python -m pip install -r app/requirements.txt -r requirements-dev.txt
+                            mkdir -p reports
+                            pytest tests/test_integration.py --junitxml=reports/integration.xml
+                        '''
+                    }
+                    post {
+                        always {
+                            junit allowEmptyResults: false, testResults: 'reports/integration.xml'
+                        }
+                        cleanup {
+                            cleanWs(deleteDirs: true, disableDeferredWipeout: true)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
