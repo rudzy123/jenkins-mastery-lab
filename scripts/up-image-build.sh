@@ -18,6 +18,7 @@ require_secret_file "${secret}"
 echo "Starting privileged lab DinD and the image-build agent."
 echo "The controller is not attached to the DinD network."
 echo "Do not run untrusted pull requests on the image-build label."
+bash "${ROOT}/scripts/refresh-sha1-mirror.sh"
 compose_all --profile image-build up -d --build dind image-build-agent
 echo "Create the image-build-agent node in Jenkins before expecting this agent to connect."
 echo "This script does not report the agent as online."

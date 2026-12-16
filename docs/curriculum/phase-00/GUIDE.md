@@ -47,7 +47,8 @@ cp .env.example .env
 make test
 make lint
 make validate
-git init
+git init --object-format=sha1
+git rev-parse --show-object-format
 git status --short
 ```
 
@@ -74,6 +75,8 @@ Edit `.env` so `JENKINS_ADMIN_PASSWORD` is at least 16 characters from letters, 
 `make validate` fails on `docker compose config` if the Compose plugin is missing. That check is then a real failure, not a skip. Install the plugin. If the command is absent, the script prints `SKIP` and does not count it as a pass.
 
 `docker info` permission denied on `/var/run/docker.sock` means your user cannot talk to the engine. `docker compose version` can still succeed, and `make validate` can still parse the Compose files, because parsing does not open the socket. Add your user to the `docker` group, or use the access path you already trust, and open a new shell. Do not chmod the socket to world-accessible. This is an infrastructure failure. Phase 01 cannot start until `docker info` works.
+
+`git rev-parse --show-object-format` must print `sha1` for a repository Jenkins will read directly. `sha256` is a configuration problem for Phase 01, not a test failure. `make up` builds a SHA-1 mirror for the controller and leaves the host history in place. See `docs/troubleshooting/common-symptoms.md`.
 
 A `422` you did not expect while curling a hand-started server is validation. Read the `detail` array. It names the field.
 

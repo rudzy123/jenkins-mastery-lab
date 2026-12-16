@@ -31,8 +31,8 @@ jenkins:
             name: "admin"
             permissions:
               - "Overall/Administer"
-  agentProtocols:
-    - "JNLP4-connect"
+  #agentProtocols:
+  #  - "JNLP4-connect"
   nodes:
     - permanent:
         name: "linux-agent"

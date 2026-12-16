@@ -26,7 +26,9 @@ services:
     environment:
       JENKINS_ADMIN_PASSWORD: ${JENKINS_ADMIN_PASSWORD:-}
       CASC_JENKINS_CONFIG: /var/jenkins_casc/jenkins.yaml
-      JAVA_OPTS: "-Djenkins.install.runSetupWizard=false -Xms512m -Xmx1536m"
+      # file:///lab is a local path. This flag allows that URL for the lab job.
+      # It does not disable authentication or change the 127.0.0.1 bind.
+      JAVA_OPTS: "-Djenkins.install.runSetupWizard=false -Dhudson.plugins.git.GitSCM.ALLOW_LOCAL_CHECKOUT=true -Xms512m -Xmx1536m"
       GIT_CONFIG_COUNT: "1"
       GIT_CONFIG_KEY_0: safe.directory
       GIT_CONFIG_VALUE_0: /lab
@@ -34,6 +36,8 @@ services:
       - jenkins_home:/var/jenkins_home
       - ./jenkins/casc:/var/jenkins_casc:ro
       - ..:/lab:ro
+      # JGit cannot read a SHA-256 Git dir. This mount is the SHA-1 mirror.
+      - ../.lab-sha1.git:/lab/.git:ro
     networks:
       - lab
     healthcheck:
@@ -73,6 +77,7 @@ services:
     volumes:
       - ./secrets/jenkins-agent-secret:/run/secrets/jenkins-agent:ro
       - ..:/lab:ro
+      - ../.lab-sha1.git:/lab/.git:ro
     networks:
       - lab
     logging:

@@ -1,0 +1,4 @@
+#!/bin/sh
+# Keep the controller's SHA-1 mirror aligned with the new commit.
+root=$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd)
+exec "$root/scripts/refresh-sha1-mirror.sh"

@@ -11,7 +11,7 @@ You start the controller, sign in, and run the root `Jenkinsfile` once. The agen
 
 ## Prerequisites
 
-Phase 00 complete. `make validate` has been run. `.env` contains a non-placeholder password. The directory is a Git repository with at least one commit on the branch you will configure (`main` or `master`).
+Phase 00 complete. `make validate` has been run. `.env` contains a non-placeholder password. The directory is a Git repository with at least one commit on the branch you will configure (`main` or `master`). A SHA-256 checkout stays SHA-256 on the host. `make up` mirrors it to SHA-1 for the controller.
 
 ## Concepts
 
@@ -69,7 +69,7 @@ Job settings:
 - Script Path: `Jenkinsfile`
 - Save, then Build Now
 
-`file:///lab` works because Compose mounts the repo at `/lab`. The job clones it into the workspace. It does not build in `/lab`, and it cannot write there.
+`file:///lab` works because Compose mounts the repo at `/lab`. Inside the controller, `/lab/.git` is a SHA-1 mirror of the local branches. The job clones that into the workspace. It does not build in `/lab`, and it cannot write there.
 
 ## Expected outputs
 
@@ -88,6 +88,8 @@ Use `docs/troubleshooting/common-symptoms.md`.
 If checkout says the path is not a Git repository, you skipped `git init` or the commit. That is configuration of the lab, not a Jenkins bug.
 
 If checkout says `dubious ownership`, read the symptom page. Do not chmod the whole workstation.
+
+If Jenkinsfile loading or checkout says `mismatched algorithms: client sha1; server sha256`, the host repository is SHA-256. `make up` publishes a SHA-1 mirror for `file:///lab`. Read the symptom page. Do not set the controller's default hash to SHA-256.
 
 If the build waits forever, look at the queue reason. `agent any` should use the built-in node. A wait means the executors are busy or `numExecutors` was already set to 0. Do not start the agent to get past a misread queue unless the queue names the `linux` label.
 
