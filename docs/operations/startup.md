@@ -24,13 +24,15 @@ The image build runs `jenkins-plugin-cli`, which needs network access to the Jen
 
 `JAVA_OPTS` includes `-Djenkins.install.runSetupWizard=false`. Without CasC, that flag can boot Jenkins with no authentication. This lab only skips the wizard because `jenkins.yaml` sets the security realm and `01-require-security.groovy` aborts an unsecured start. Keep those two together.
 
+Compose also sets `-Dhudson.plugins.git.GitSCM.ALLOW_LOCAL_CHECKOUT=true` so the Phase 01 job can use `file:///lab`. Before the container starts, `make up` refreshes `.lab-sha1.git` and mounts it over `/lab/.git`. That is the copy JGit reads when the host repository is SHA-256.
+
 ## Files the container sees
 
 | Host path | In container | Notes |
 | --- | --- | --- |
 | Docker volume `jenkins-mastery-lab_jenkins_home` | `/var/jenkins_home` | Jobs, secrets, build history |
 | `infrastructure/jenkins/casc` | `/var/jenkins_casc` | Read-only. Restart reapplies it. |
-| Repository root | `/lab` | Read-only Git remote for local jobs |
+| Repository root | `/lab` | Read-only Git remote for local jobs. `/lab/.git` is the SHA-1 mirror, not the host `.git`. |
 
 The init script is copied from the image into the home volume on first start. It is not bind-mounted. See [RBAC recovery](../security/rbac-recovery.md) if you need to change it later.
 

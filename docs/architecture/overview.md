@@ -17,6 +17,8 @@ HTTP is published as `127.0.0.1:8080` only. Port 50000 is not published. The age
 
 The repository is mounted read-only at `/lab`. Git is told that `/lab` is a safe directory so a UID mismatch does not abort `file:///lab` with "dubious ownership". That setting does not make the mount writable.
 
+`.lab-sha1.git` is mounted over `/lab/.git`. The controller loads the Jenkinsfile with JGit, which cannot read SHA-256 object ids. `make up` rebuilds that mirror from the local branches. The host repository's object format is left as it is.
+
 The controller image includes Python 3 so the Phase 01 pipeline can create a virtualenv. It does not include a Docker client. The host Docker socket is not mounted.
 
 ## Agent

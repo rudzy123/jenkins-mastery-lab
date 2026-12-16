@@ -70,6 +70,7 @@ services:
     volumes:
       - ./secrets/image-build-agent-secret:/run/secrets/jenkins-agent:ro
       - ..:/lab:ro
+      - ../.lab-sha1.git:/lab/.git:ro
     networks:
       - lab
       - image_build

@@ -8,6 +8,9 @@ require_casc_baseline
 
 echo "Building and starting the Jenkins controller on 127.0.0.1:8080."
 echo "The agent, staging, and image-build profiles stay stopped."
+echo "Refreshing the SHA-1 Git mirror mounted over /lab/.git."
+bash "${ROOT}/scripts/refresh-sha1-mirror.sh"
+git -C "${ROOT}" config core.hooksPath scripts/githooks
 compose up -d --build jenkins
 
 echo "Waiting up to 240 seconds for the login page."
